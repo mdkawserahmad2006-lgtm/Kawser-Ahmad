@@ -27,8 +27,12 @@ export const VideoModal: React.FC<VideoModalProps> = ({ project, onClose }) => {
   // Detect video embed type
   const isYouTube = project.videoUrl?.includes('youtube.com') || project.videoUrl?.includes('youtu.be');
   const isVimeo = project.videoUrl?.includes('vimeo.com');
+  const isFacebook =
+    project.embedType === 'facebook' ||
+    project.videoUrl?.includes('facebook.com') ||
+    project.videoUrl?.includes('fb.watch');
 
-  const isVertical = project.isVertical || project.aspectRatio === '9:16' || project.videoUrl?.includes('1226511604');
+  const isVertical = project.isVertical || project.aspectRatio === '9:16';
 
   const getYouTubeEmbedUrl = (url: string) => {
     if (url.includes('embed/')) return url;
@@ -56,6 +60,11 @@ export const VideoModal: React.FC<VideoModalProps> = ({ project, onClose }) => {
       return `https://player.vimeo.com/video/${match[1]}?autoplay=1&badge=0&autopause=0`;
     }
     return url;
+  };
+
+  const getFacebookEmbedUrl = (url: string) => {
+    if (url.includes('facebook.com/plugins/video.php')) return url;
+    return `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(url)}&show_text=false&t=0`;
   };
 
   return (
@@ -97,7 +106,8 @@ export const VideoModal: React.FC<VideoModalProps> = ({ project, onClose }) => {
                 src={getYouTubeEmbedUrl(project.videoUrl)}
                 title={project.title}
                 className="w-full h-full border-0"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                referrerPolicy="strict-origin-when-cross-origin"
                 allowFullScreen
               />
             ) : isVimeo ? (
@@ -108,6 +118,15 @@ export const VideoModal: React.FC<VideoModalProps> = ({ project, onClose }) => {
                 allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media; web-share"
                 referrerPolicy="strict-origin-when-cross-origin"
                 allowFullScreen
+              />
+            ) : isFacebook ? (
+              <iframe
+                src={getFacebookEmbedUrl(project.videoUrl)}
+                title={project.title}
+                className="w-full h-full border-0 bg-black"
+                allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
+                allowFullScreen
+                scrolling="no"
               />
             ) : (
               <video
@@ -146,12 +165,26 @@ export const VideoModal: React.FC<VideoModalProps> = ({ project, onClose }) => {
               ))}
             </div>
 
-            {project.metrics?.results && (
-              <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-semibold bg-emerald-950/40 border border-emerald-500/20 px-3 py-1 rounded-lg">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>{project.metrics.results}</span>
-              </div>
-            )}
+            <div className="flex items-center gap-2">
+              {isFacebook && (project.liveUrl || project.videoUrl) && (
+                <a
+                  href={project.liveUrl || project.videoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 border border-blue-400/40 px-3 py-1.5 rounded-lg transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Watch on Facebook</span>
+                </a>
+              )}
+
+              {project.metrics?.results && (
+                <div className="flex items-center gap-1.5 text-xs text-emerald-400 font-semibold bg-emerald-950/40 border border-emerald-500/20 px-3 py-1 rounded-lg">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{project.metrics.results}</span>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>

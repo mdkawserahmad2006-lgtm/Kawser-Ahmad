@@ -33,51 +33,7 @@ export const initialProfileData: ProfileData = {
 };
 
 export const defaultProjects: ProjectItem[] = [
-  // Video Editing Projects - Slot 1: User's Premier Featured Promo Video (Position #1)
-  {
-    id: 'vid-yt-lead-short',
-    title: 'Featured Promo Video Reel',
-    category: 'video',
-    categoryLabel: 'Video Editing',
-    description: 'Cinematic promotional reel with kinetic typography, high-impact sound design, and dynamic transitions.',
-    details: 'Crafted as an official premier promo video featuring kinetic typography, custom sound design, beat synchronization, and commercial-grade visual hooks.',
-    coverImage: 'https://img.youtube.com/vi/MZv-zuYyojk/hqdefault.jpg',
-    videoUrl: 'https://youtu.be/MZv-zuYyojk',
-    embedType: 'youtube',
-    client: 'Official Promo Feature',
-    tags: ['Promo Video', 'Kinetic Typography', 'Sound Design', 'Premiere Pro'],
-    featured: true,
-    isVertical: false,
-    aspectRatio: '16:9',
-    date: '2026',
-    metrics: {
-      results: 'Official Promo',
-      impressions: '1080p Full HD'
-    }
-  },
-  // Official Vimeo Promo (Slot 2)
-  {
-    id: 'vid-promo',
-    title: 'Showroom Intro Promo Reel',
-    category: 'video',
-    categoryLabel: 'Video Editing',
-    description: 'High-retention showroom promo with kinetic typography and dynamic sound.',
-    details: 'Crafted as an official intro reel with kinetic typography, sound mastering, and high-energy pacing.',
-    coverImage: '/profile.png',
-    videoUrl: 'https://player.vimeo.com/video/1226511604?badge=0&autopause=0&player_id=0&app_id=58479',
-    embedType: 'vimeo',
-    client: 'Official Promo',
-    tags: ['Vimeo Showreel', 'Motion Design', 'Premiere Pro'],
-    featured: true,
-    isVertical: true,
-    aspectRatio: '9:16',
-    date: '2026',
-    metrics: {
-      results: 'Showroom Reel',
-      impressions: '1080p HD'
-    }
-  },
-  // User Added YouTube Video 1: https://youtu.be/FzU1aOqEVd0 (Slot 3)
+  // User Added YouTube Video 1: https://youtu.be/FzU1aOqEVd0
   {
     id: 'vid-yt-fzu1a',
     title: 'Dynamic Brand Commercial Reel',
@@ -308,6 +264,28 @@ export const defaultProjects: ProjectItem[] = [
     metrics: {
       results: 'Thumb-Stopper',
       impressions: 'Mobile First'
+    }
+  },
+  // Featured Main Promo Video (YouTube - bottom of video list, main in Hero)
+  {
+    id: 'vid-yt-main-promo',
+    title: 'Featured Promo Video Reel',
+    category: 'video',
+    categoryLabel: 'Video Editing',
+    description: 'Official featured promotional video showcase.',
+    details: 'Official featured promotional video edited with dynamic pacing, transitions, and sound design.',
+    coverImage: 'https://img.youtube.com/vi/dbi-I7KcFAA/maxresdefault.jpg',
+    videoUrl: 'https://youtu.be/dbi-I7KcFAA',
+    embedType: 'youtube',
+    client: 'The Kawsar Theory',
+    tags: ['Promo Video', 'YouTube Video', 'Video Editing'],
+    featured: true,
+    isVertical: false,
+    aspectRatio: '16:9',
+    date: '2026',
+    metrics: {
+      results: 'Official Promo',
+      impressions: '1080p Full HD'
     }
   },
 

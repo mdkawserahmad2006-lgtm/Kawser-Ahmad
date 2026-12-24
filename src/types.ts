@@ -9,7 +9,7 @@ export interface ProjectItem {
   details?: string;
   coverImage: string;
   videoUrl?: string;
-  embedType?: 'direct' | 'youtube' | 'vimeo';
+  embedType?: 'direct' | 'youtube' | 'vimeo' | 'facebook';
   client?: string;
   tags: string[];
   liveUrl?: string;

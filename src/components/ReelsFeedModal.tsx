@@ -176,8 +176,14 @@ export const ReelsFeedModal: React.FC<ReelsFeedModalProps> = ({
 
   const getVimeoEmbedUrl = (url: string, isActive: boolean) => {
     const match = url.match(/vimeo\.com\/(\d+)/);
-    const id = match && match[1] ? match[1] : '1226511604';
+    const id = match && match[1] ? match[1] : '';
+    if (!id) return url;
     return `https://player.vimeo.com/video/${id}?autoplay=${isActive ? '1' : '0'}&muted=${isMuted ? '1' : '0'}&loop=1&badge=0&autopause=1`;
+  };
+
+  const getFacebookEmbedUrl = (url: string) => {
+    if (url.includes('facebook.com/plugins/video.php')) return url;
+    return `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(url)}&show_text=false&t=0`;
   };
 
   if (!isOpen) return null;
@@ -291,6 +297,10 @@ export const ReelsFeedModal: React.FC<ReelsFeedModalProps> = ({
               project.videoUrl?.includes('youtube.com') ||
               project.videoUrl?.includes('youtu.be');
             const isVimeo = project.videoUrl?.includes('vimeo.com');
+            const isFacebook =
+              project.embedType === 'facebook' ||
+              project.videoUrl?.includes('facebook.com') ||
+              project.videoUrl?.includes('fb.watch');
 
             return (
               <div
@@ -322,6 +332,29 @@ export const ReelsFeedModal: React.FC<ReelsFeedModalProps> = ({
                         allowFullScreen
                         loading="lazy"
                       />
+                    ) : isFacebook ? (
+                      <div className="relative w-full h-full flex flex-col items-center justify-center bg-black px-2">
+                        <div className="w-full aspect-video max-h-[70vh] bg-black">
+                          <iframe
+                            src={getFacebookEmbedUrl(project.videoUrl || '')}
+                            title={project.title}
+                            className="w-full h-full border-0"
+                            allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
+                            allowFullScreen
+                            scrolling="no"
+                            loading="lazy"
+                          />
+                        </div>
+                        <a
+                          href={project.liveUrl || project.videoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-lg transition-colors"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>Watch on Facebook</span>
+                        </a>
+                      </div>
                     ) : (
                       <div className="relative w-full h-full">
                         <img

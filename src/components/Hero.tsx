@@ -26,8 +26,8 @@ export const Hero: React.FC<HeroProps> = ({
   const [topPreviewTab, setTopPreviewTab] = useState<'video' | 'graphics'>('video');
   const { t, language, isRtl } = useLanguage();
 
-  // User requested: At the top hero preview, display ONLY this single featured short video
-  const leadVideo = (projects || []).find(p => p.category === 'video' && (p.id === 'vid-yt-lead-short' || p.videoUrl?.includes('MZv-zuYyojk'))) 
+  // Main featured video shown at the top hero preview
+  const leadVideo = (projects || []).find(p => p.category === 'video' && (p.id === 'vid-yt-main-promo' || p.videoUrl?.includes('dbi-I7KcFAA')))
     || (projects || []).filter(p => p.category === 'video')[0];
   const featuredVideos = leadVideo ? [leadVideo] : [];
   const featuredGraphics = (projects || []).filter(p => p.category === 'graphics').slice(0, 6);
@@ -459,7 +459,7 @@ export const Hero: React.FC<HeroProps> = ({
                         <img
                           src={featuredVideos[0].coverImage}
                           alt={featuredVideos[0].title}
-                          className="w-full h-full object-cover group-hover/poster:scale-105 transition-transform duration-700 ease-out"
+                          className={`w-full h-full object-cover ${featuredVideos[0].coverImage === '/profile.png' ? 'object-top' : 'object-center'} group-hover/poster:scale-105 transition-transform duration-700 ease-out`}
                           loading="eager"
                           decoding="async"
                           onError={(e) => {

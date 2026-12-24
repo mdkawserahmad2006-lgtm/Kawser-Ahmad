@@ -102,10 +102,20 @@ export default function App() {
       const saved = localStorage.getItem('creative_portfolio_projects');
       if (saved) {
         const parsed: ProjectItem[] = JSON.parse(saved);
-        // Ensure official lead YouTube short, Vimeo intro promo, new YouTube videos, and Behance projects are loaded
-        const hasLeadShort = parsed.some(p => p.id === 'vid-yt-lead-short' || p.videoUrl?.includes('MZv-zuYyojk'));
-        const isLeadFirst = parsed[0]?.videoUrl?.includes('MZv-zuYyojk') || parsed[0]?.id === 'vid-yt-lead-short';
-        const isPromoWidescreen = parsed[0]?.id === 'vid-yt-lead-short' && parsed[0]?.isVertical === false;
+        // Ensure removed promo videos (old YT/Vimeo/FB) are cleared and the new YouTube featured video is placed at the end of videos
+        const hasOldRemoved = parsed.some(
+          p =>
+            p.id === 'vid-yt-lead-short' ||
+            p.id === 'vid-promo' ||
+            p.id === 'vid-fb-lead' ||
+            p.videoUrl?.includes('MZv-zuYyojk') ||
+            p.videoUrl?.includes('1226511604') ||
+            p.videoUrl?.includes('1226390126734486')
+        );
+        const videoItems = parsed.filter(p => p.category === 'video');
+        const lastVideo = videoItems[videoItems.length - 1];
+        const hasMainYtPromo = parsed.some(p => p.id === 'vid-yt-main-promo' || p.videoUrl?.includes('dbi-I7KcFAA'));
+        const isMainYtLastVideo = lastVideo?.id === 'vid-yt-main-promo' && lastVideo?.isVertical === false;
         const hasNewYt = parsed.some(p => p.id === 'vid-yt-1' || p.videoUrl?.includes('6ynNCYfss0U'));
         const hasFzU = parsed.some(p => p.videoUrl?.includes('FzU1aOqEVd0'));
         const hasKwb = parsed.some(p => p.videoUrl?.includes('KWBKsa-lcho'));
@@ -113,7 +123,7 @@ export default function App() {
         const hasUnsplash = parsed.some(p => p.coverImage?.includes('unsplash.com'));
         const hasBehanceInMeta = parsed.some(p => p.category === 'meta' && p.coverImage && p.coverImage.includes('behance.net'));
 
-        if (!hasLeadShort || !isLeadFirst || !isPromoWidescreen || !hasNewYt || !hasFzU || !hasKwb || !hasBehance || parsed.length < defaultProjects.length || hasUnsplash || hasBehanceInMeta) {
+        if (hasOldRemoved || !hasMainYtPromo || !isMainYtLastVideo || !hasNewYt || !hasFzU || !hasKwb || !hasBehance || parsed.length < defaultProjects.length || hasUnsplash || hasBehanceInMeta) {
           localStorage.setItem('creative_portfolio_projects', JSON.stringify(defaultProjects));
           return defaultProjects;
         }
@@ -215,7 +225,7 @@ export default function App() {
             onOpenCustomizer={() => setIsCustomizerOpen(true)}
             onOpenResume={() => setIsResumeOpen(true)}
             onPlayPromo={() => {
-              const promoProject = projects.find(p => p.id === 'vid-yt-lead-short' || p.videoUrl?.includes('MZv-zuYyojk')) || projects[0];
+              const promoProject = projects.find(p => p.id === 'vid-yt-main-promo' || p.videoUrl?.includes('dbi-I7KcFAA')) || projects[0];
               handleOpenProject(promoProject);
             }}
             onPlayVideo={(p) => handleOpenProject(p)}
