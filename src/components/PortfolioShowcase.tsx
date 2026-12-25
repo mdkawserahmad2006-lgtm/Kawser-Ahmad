@@ -1,8 +1,20 @@
-import React, { useRef, useEffect } from 'react';
-import { Play, Eye, TrendingUp, Sparkles, Film, Palette, BarChart3, PlusCircle, ArrowUpRight, ChevronLeft, ChevronRight, Target } from 'lucide-react';
+import React, { useRef, useState, useEffect } from 'react';
+import {
+  Play,
+  Eye,
+  TrendingUp,
+  Sparkles,
+  Film,
+  Palette,
+  BarChart3,
+  PlusCircle,
+  ArrowUpRight,
+  Target,
+} from 'lucide-react';
 import { ProjectItem, ProjectCategory } from '../types';
 import { getOptimizedCover } from '../utils/behanceCovers';
 import { useLanguage } from '../context/LanguageContext';
+import { CoverflowCarousel } from './CoverflowCarousel';
 
 interface PortfolioShowcaseProps {
   projects: ProjectItem[];
@@ -14,6 +26,13 @@ interface PortfolioShowcaseProps {
   onCategoryChange: (category: ProjectCategory) => void;
 }
 
+interface SlotAnimStyle {
+  shell: React.CSSProperties;
+  stage: React.CSSProperties;
+}
+
+const META_BAR_HEIGHTS = [34, 48, 60, 74, 88, 100];
+
 export const PortfolioShowcase: React.FC<PortfolioShowcaseProps> = ({
   projects,
   onPlayVideo,
@@ -21,80 +40,104 @@ export const PortfolioShowcase: React.FC<PortfolioShowcaseProps> = ({
   onViewMetaCase,
   onOpenCustomizer,
   activeCategory,
-  onCategoryChange
+  onCategoryChange,
 }) => {
-  const { t, isRtl } = useLanguage();
-  const videoScrollRef = useRef<HTMLDivElement>(null);
-  const graphicsScrollRef = useRef<HTMLDivElement>(null);
-  const metaScrollRef = useRef<HTMLDivElement>(null);
+  const { t } = useLanguage();
+  const videoSlotRef = useRef<HTMLDivElement>(null);
+  const graphicsSlotRef = useRef<HTMLDivElement>(null);
+  const metaSlotRef = useRef<HTMLDivElement>(null);
+  const [slotStyles, setSlotStyles] = useState<Record<string, SlotAnimStyle>>({});
 
-  // Auto-Slide control refs for user hover/touch pausing
-  const isVideoHovered = useRef(false);
-  const isVideoTouching = useRef(false);
-  const isGraphicsHovered = useRef(false);
-  const isGraphicsTouching = useRef(false);
-  const pauseVideoUntil = useRef(0);
-  const pauseGraphicsUntil = useRef(0);
-
-  const scrollSlot = (ref: React.RefObject<HTMLDivElement | null>, direction: 'left' | 'right') => {
-    if (ref.current) {
-      if (ref === videoScrollRef) pauseVideoUntil.current = Date.now() + 4000;
-      if (ref === graphicsScrollRef) pauseGraphicsUntil.current = Date.now() + 4000;
-      const firstChild = ref.current.querySelector(':scope > div') as HTMLElement | null;
-      const step = firstChild ? firstChild.offsetWidth + 16 : 350;
-      const scrollOffset = direction === 'left' ? -step : step;
-      ref.current.scrollBy({ left: scrollOffset, behavior: 'smooth' });
+  // Dramatic scroll-linked "rising out from below" stage entrance for all 3 carousels.
+  // Outer shell rises boldly from deep below with smooth perspective tilt settling flat at center;
+  // inner carousel deck performs a secondary parallax lift so cards feel like they emerge out of the frame.
+  useEffect(() => {
+    const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      setSlotStyles({});
+      return;
     }
-  };
 
-  // Separate projects by category so each has its own independent slot
-  const videoProjects = projects.filter(p => p.category === 'video');
-  const graphicsProjects = projects.filter(p => p.category === 'graphics');
-  const metaProjects = projects.filter(p => p.category === 'meta');
+    let rafId = 0;
 
-  // USER REQUESTED: 2-3 Second Auto-Sliding for Video Slot (Works seamlessly on PC & Phone)
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (document.hidden) return;
-      if (isVideoHovered.current || isVideoTouching.current || Date.now() < pauseVideoUntil.current) return;
-      const el = videoScrollRef.current;
-      if (!el) return;
+    const updateTransforms = () => {
+      const vh = window.innerHeight || 800;
+      const focalY = vh * 0.52;
+      const next: Record<string, SlotAnimStyle> = {};
+      const entries = [
+        { id: 'slot-video', el: videoSlotRef.current },
+        { id: 'slot-graphics', el: graphicsSlotRef.current },
+        { id: 'slot-meta', el: metaSlotRef.current },
+      ];
 
-      const firstChild = el.querySelector(':scope > div') as HTMLElement | null;
-      const step = firstChild ? firstChild.offsetWidth + 16 : 340;
-      const maxScroll = el.scrollWidth - el.clientWidth;
+      entries.forEach(({ id, el }) => {
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        const elCenter = rect.top + rect.height * 0.5;
+        // Raw signed progress relative to viewport center: +1 = deep below, 0 = centered, -1 = above
+        const raw = (elCenter - focalY) / (vh * 0.78);
+        const clamped = Math.max(-1.25, Math.min(1.25, raw));
+        const below = Math.max(0, Math.min(1, clamped)); // 0..1 entering from below
+        const above = Math.max(0, Math.min(1, -clamped)); // 0..1 exiting upward
 
-      if (el.scrollLeft >= maxScroll - 25) {
-        el.scrollTo({ left: 0, behavior: 'smooth' });
-      } else {
-        el.scrollBy({ left: step, behavior: 'smooth' });
-      }
-    }, 2500);
+        // Cubic ease-out curve for crisp decisive rise & gentle lock-in
+        const easeBelow = 1 - Math.pow(1 - below, 1.35);
+        const easeAbove = Math.pow(above, 1.25);
 
-    return () => clearInterval(timer);
-  }, [videoProjects.length, activeCategory]);
+        // Dramatic bottom-to-top emergence from outside (+210px shell + +85px inner deck)
+        const shellY = below > 0 ? easeBelow * 210 : -easeAbove * 75;
+        const shellScale = below > 0 ? 1 - easeBelow * 0.09 : 1 - easeAbove * 0.06;
+        const shellOpacity =
+          below > 0
+            ? Math.max(0, 1 - Math.pow(below, 1.45) * 1.12)
+            : Math.max(0.08, 1 - Math.pow(above, 1.35) * 0.96);
+        const rotateX = below > 0 ? easeBelow * 12 : -easeAbove * 5;
 
-  // USER REQUESTED: 2-3 Second Auto-Sliding for Graphics Slot (Works seamlessly on PC & Phone)
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (document.hidden) return;
-      if (isGraphicsHovered.current || isGraphicsTouching.current || Date.now() < pauseGraphicsUntil.current) return;
-      const el = graphicsScrollRef.current;
-      if (!el) return;
+        // Secondary lift inside the slot so the carousel visibly ascends out of the stage
+        const deckY = below > 0 ? easeBelow * 88 : -easeAbove * 28;
+        const deckOpacity =
+          below > 0 ? Math.max(0, 1 - Math.pow(below, 1.2) * 1.22) : Math.max(0.15, 1 - above * 0.85);
 
-      const firstChild = el.querySelector(':scope > div') as HTMLElement | null;
-      const step = firstChild ? firstChild.offsetWidth + 16 : 320;
-      const maxScroll = el.scrollWidth - el.clientWidth;
+        next[id] = {
+          shell: {
+            opacity: shellOpacity,
+            transform: `perspective(1400px) translate3d(0, ${shellY.toFixed(1)}px, 0) scale(${shellScale.toFixed(3)}) rotateX(${rotateX.toFixed(2)}deg)`,
+            transformOrigin: 'center bottom',
+            transition: 'opacity 110ms linear, transform 120ms ease-out',
+            willChange: 'transform, opacity',
+          },
+          stage: {
+            opacity: deckOpacity,
+            transform: `translate3d(0, ${deckY.toFixed(1)}px, 0)`,
+            transition: 'opacity 120ms linear, transform 140ms ease-out',
+            willChange: 'transform, opacity',
+          },
+        };
+      });
 
-      if (el.scrollLeft >= maxScroll - 25) {
-        el.scrollTo({ left: 0, behavior: 'smooth' });
-      } else {
-        el.scrollBy({ left: step, behavior: 'smooth' });
-      }
-    }, 2500);
+      setSlotStyles(next);
+    };
 
-    return () => clearInterval(timer);
-  }, [graphicsProjects.length, activeCategory]);
+    const onScroll = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(updateTransforms);
+    };
+
+    updateTransforms();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [activeCategory]);
+
+  // Separate projects by category so each has its own independent 3D carousel stage
+  const videoProjects = projects.filter((p) => p.category === 'video');
+  const graphicsProjects = projects.filter((p) => p.category === 'graphics');
+  const metaProjects = projects.filter((p) => p.category === 'meta');
 
   const slotTabs = [
     { id: 'all' as ProjectCategory, label: t.filterAll, icon: Sparkles, count: projects.length },
@@ -103,19 +146,22 @@ export const PortfolioShowcase: React.FC<PortfolioShowcaseProps> = ({
     { id: 'meta' as ProjectCategory, label: t.filterMeta, icon: TrendingUp, count: metaProjects.length },
   ];
 
+  // Larger tall portrait editorial card dimensions for full-screen presence
+  const tallCardWidth = 'w-[82vw] max-w-[380px] sm:w-[400px] lg:w-[440px] xl:w-[470px]';
+  const tallStageHeight = 'min-h-[520px] sm:min-h-[590px] lg:min-h-[640px]';
+
   return (
     <section
       id="portfolio"
-      className="relative pt-4 pb-16 lg:pt-6 lg:pb-24 bg-transparent overflow-hidden"
+      className="relative pt-4 pb-20 lg:pt-6 lg:pb-28 bg-transparent overflow-x-clip"
     >
       {/* Background Studio Glows */}
-      <div className="pointer-events-none absolute inset-0 z-0 flex items-center justify-between">
+      <div className="pointer-events-none absolute inset-0 z-0 flex items-center justify-between overflow-hidden">
         <div className="w-[500px] h-[500px] bg-sky-950/20 rounded-full blur-[140px] -translate-x-1/2" />
         <div className="w-[500px] h-[500px] bg-blue-950/20 rounded-full blur-[140px] translate-x-1/2" />
       </div>
 
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
+      <div className="relative z-10 max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8">
         {/* Section Header */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-6 gap-4">
           <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight">
@@ -123,7 +169,6 @@ export const PortfolioShowcase: React.FC<PortfolioShowcaseProps> = ({
             <span className="text-gradient-cyan-teal">{t.projects}</span>
           </h2>
 
-          {/* Quick Action Button */}
           <div className="flex items-center gap-3">
             <button
               id="btn-add-project-link"
@@ -138,7 +183,7 @@ export const PortfolioShowcase: React.FC<PortfolioShowcaseProps> = ({
         </div>
 
         {/* Category Slot Switcher Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-10 scrollbar-none border-b border-sky-500/15">
+        <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-12 scrollbar-none border-b border-sky-500/15">
           {slotTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeCategory === tab.id;
@@ -154,9 +199,11 @@ export const PortfolioShowcase: React.FC<PortfolioShowcaseProps> = ({
               >
                 <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-sky-400'}`} />
                 <span>{tab.label}</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                  isActive ? 'bg-black/25 text-white' : 'bg-[#08294c] text-sky-300'
-                }`}>
+                <span
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                    isActive ? 'bg-black/25 text-white' : 'bg-[#08294c] text-sky-300'
+                  }`}
+                >
                   {tab.count}
                 </span>
               </button>
@@ -165,359 +212,388 @@ export const PortfolioShowcase: React.FC<PortfolioShowcaseProps> = ({
         </div>
 
         {/* ========================================================================= */}
-        {/* SLOT 1: VIDEO EDITING DEDICATED SHOWCASE                                  */}
+        {/* SLOT 1: VIDEO EDITING TALL 3D COVERFLOW CAROUSEL                          */}
         {/* ========================================================================= */}
         {(activeCategory === 'all' || activeCategory === 'video') && (
-          <div id="slot-video" className="mb-14 animate-in fade-in duration-300">
-            {/* Slot Header with Carousel Controls */}
-            <div className="flex items-center justify-between pb-3 mb-5 border-b border-sky-500/20">
-              <div className="flex items-center gap-3">
-                <img
-                  src="/profile.png"
-                  alt="Md Kawser Ahmad"
-                  className="w-9 h-9 rounded-full border border-sky-400/60 object-cover shadow-sm flex-shrink-0"
-                />
-                <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                  <span>{t.filterVideos}</span>
-                </h3>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => scrollSlot(videoScrollRef, 'left')}
-                  className="p-1.5 rounded-lg bg-[#06203d] border border-sky-500/30 text-sky-300 hover:text-white transition-colors cursor-pointer"
-                  aria-label="Previous"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => scrollSlot(videoScrollRef, 'right')}
-                  className="p-1.5 rounded-lg bg-[#06203d] border border-sky-500/30 text-sky-300 hover:text-white transition-colors cursor-pointer"
-                  aria-label="Next"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Video Slot Carousel with Auto-Slide & Touch-Pause */}
+          <div className="pt-10 pb-12 -mt-10 mb-8 sm:mb-16 overflow-y-clip">
             <div
-              ref={videoScrollRef}
-              onMouseEnter={() => { isVideoHovered.current = true; }}
-              onMouseLeave={() => { isVideoHovered.current = false; }}
-              onTouchStart={() => { isVideoTouching.current = true; }}
-              onTouchEnd={() => { setTimeout(() => { isVideoTouching.current = false; }, 2500); }}
-              className="flex overflow-x-auto pb-4 pt-1 gap-4 snap-x snap-mandatory scroll-smooth -mx-4 px-4 sm:mx-0 sm:px-0"
-              style={{ scrollbarWidth: 'thin' }}
+              ref={videoSlotRef}
+              id="slot-video"
+              style={slotStyles['slot-video']?.shell}
+              className="relative py-10 sm:py-14 px-1 sm:px-4 lg:px-6 rounded-[28px] bg-[#020812] border border-[#e8d5b5]/16 shadow-[0_32px_96px_rgba(0,0,0,0.92)]"
             >
-              {videoProjects.map((project) => (
-                <div
-                  key={project.id}
-                  className="relative w-[82vw] sm:w-[320px] lg:w-[350px] flex-shrink-0 snap-start navy-glass-card rounded-2xl overflow-hidden border border-sky-500/25 flex flex-col group transition-all duration-300 ease-out hover:-translate-y-2 hover:scale-[1.03] active:scale-[0.98] hover:border-cyan-300 hover:shadow-[0_14px_45px_rgba(56,189,248,0.35)] cursor-pointer"
-                >
-                  {/* Glowing Laser Top Border on Hover / Touch */}
-                  <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-cyan-400 to-transparent opacity-0 group-hover:opacity-100 group-active:opacity-100 transition-opacity duration-300 shadow-[0_0_12px_#00e5ff] z-30" />
+              {/* Luxury Champagne Top Hairline Accent */}
+              <div className="pointer-events-none absolute top-0 left-12 right-12 h-px bg-gradient-to-r from-transparent via-[#e8d5b5]/45 to-transparent" />
 
-                  {/* Diagonal Laser Light Sweep across the entire card */}
-                  <div className="pointer-events-none absolute inset-0 -translate-x-[160%] group-hover:translate-x-[260%] group-active:translate-x-[260%] transition-transform duration-1000 ease-out bg-gradient-to-r from-transparent via-cyan-300/20 to-transparent skew-x-12 z-20" />
+              <div className="mb-6 text-center">
+                <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+                  {t.filterVideos}
+                </h3>
+                <div className="mx-auto mt-2.5 h-px w-14 bg-gradient-to-r from-transparent via-sky-400/70 to-transparent" />
+              </div>
 
-                  {/* Video Thumbnail */}
-                  <div
-                    className="relative aspect-video bg-[#010814] overflow-hidden cursor-pointer"
-                    onClick={() => onPlayVideo(project)}
-                  >
-                    <img
-                      src={project.coverImage}
-                      alt={project.title}
-                      className="w-full h-full object-cover group-hover:scale-108 transition-transform duration-500 ease-out"
-                      loading="lazy"
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      onError={(e) => {
-                        const target = e.currentTarget;
-                        if (target.src !== window.location.origin + '/profile.png') {
-                          target.src = '/profile.png';
-                        }
-                      }}
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#020b18] via-black/20 to-transparent opacity-85" />
-
-                    {/* Play Button Overlay with Radiating Neon Halo */}
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <div className="w-12 h-12 rounded-full btn-cyan-gradient flex items-center justify-center shadow-lg group-hover:scale-120 group-hover:shadow-[0_0_30px_rgba(56,189,248,0.85)] transition-all duration-300">
-                        <Play className="w-5 h-5 fill-white ml-0.5 text-white" />
-                      </div>
-                    </div>
-
-                    {project.isVertical && (
-                      <div className="absolute top-2.5 right-2.5 flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/30 border border-sky-400/50 text-[9px] font-bold text-sky-200 backdrop-blur-sm">
-                        <span>Short</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Card Content */}
-                  <div className="p-4 flex-1 flex flex-col justify-between gap-3 relative z-10">
-                    <h4 className="text-sm font-bold text-white group-hover:text-cyan-300 transition-colors truncate">
-                      {project.title}
-                    </h4>
-
-                    {/* Direct Watch Button */}
-                    <button
-                      onClick={() => onPlayVideo(project)}
-                      className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#051c35] via-[#07284d] to-[#051c35] hover:from-sky-500 hover:to-cyan-400 hover:text-slate-950 border border-sky-500/30 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all duration-300 shadow-sm cursor-pointer group/btn"
+              <div style={slotStyles['slot-video']?.stage}>
+                <CoverflowCarousel<ProjectItem>
+                  items={videoProjects}
+                  accentColor="sky"
+                  autoPlayMs={2800}
+                  cardWidthClass={tallCardWidth}
+                  heightClass={tallStageHeight}
+                  ariaLabel={t.filterVideos}
+                  renderItem={(project, isCenter) => (
+                    <div
+                      className={`relative rounded-2xl overflow-hidden border flex flex-col group transition-all duration-300 ease-out bg-gradient-to-b from-[#07182c] via-[#030e1c] to-[#01060e] ${
+                        isCenter
+                          ? 'border-[#e8d5b5]/50 shadow-[0_28px_65px_rgba(0,0,0,0.85),0_0_38px_rgba(14,165,233,0.28)]'
+                          : 'border-white/10 shadow-2xl'
+                      }`}
                     >
-                      <Play className="w-3.5 h-3.5 fill-current text-sky-400 group-hover/btn:text-slate-950 transition-colors" />
-                      <span>Watch</span>
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+                      {/* Top Accent Hairline on Active Card */}
+                      <div
+                        className={`absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-sky-300 to-transparent transition-opacity duration-300 z-30 ${
+                          isCenter ? 'opacity-100' : 'opacity-0'
+                        }`}
+                      />
 
-        {/* ========================================================================= */}
-        {/* SLOT 2: GRAPHIC DESIGN DEDICATED SHOWCASE                                */}
-        {/* ========================================================================= */}
-        {(activeCategory === 'all' || activeCategory === 'graphics') && (
-          <div id="slot-graphics" className="mb-14 animate-in fade-in duration-300">
-            {/* Slot Header with Carousel Controls */}
-            <div className="flex items-center justify-between pb-3 mb-5 border-b border-sky-500/20">
-              <div className="flex items-center gap-3">
-                <img
-                  src="/profile.png"
-                  alt="Md Kawser Ahmad"
-                  className="w-9 h-9 rounded-full border border-cyan-400/60 object-cover shadow-sm flex-shrink-0"
-                />
-                <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                  <span>{t.filterGraphics}</span>
-                </h3>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => scrollSlot(graphicsScrollRef, 'left')}
-                  className="p-1.5 rounded-lg bg-[#06203d] border border-sky-500/30 text-sky-300 hover:text-white transition-colors cursor-pointer"
-                  aria-label="Previous"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => scrollSlot(graphicsScrollRef, 'right')}
-                  className="p-1.5 rounded-lg bg-[#06203d] border border-sky-500/30 text-sky-300 hover:text-white transition-colors cursor-pointer"
-                  aria-label="Next"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Graphic Design Carousel with Auto-Slide & Touch-Pause */}
-            <div
-              ref={graphicsScrollRef}
-              onMouseEnter={() => { isGraphicsHovered.current = true; }}
-              onMouseLeave={() => { isGraphicsHovered.current = false; }}
-              onTouchStart={() => { isGraphicsTouching.current = true; }}
-              onTouchEnd={() => { setTimeout(() => { isGraphicsTouching.current = false; }, 2500); }}
-              className="flex overflow-x-auto pb-4 pt-1 gap-4 snap-x snap-mandatory scroll-smooth -mx-4 px-4 sm:mx-0 sm:px-0"
-              style={{ scrollbarWidth: 'thin' }}
-            >
-              {graphicsProjects.map((project) => (
-                <div
-                  key={project.id}
-                  className="relative w-[82vw] sm:w-[300px] lg:w-[330px] flex-shrink-0 snap-start navy-glass-card rounded-2xl overflow-hidden border border-cyan-500/25 flex flex-col group transition-all duration-300 ease-out hover:-translate-y-2 hover:scale-[1.03] active:scale-[0.98] hover:border-cyan-300 hover:shadow-[0_14px_45px_rgba(6,182,212,0.35)] cursor-pointer"
-                >
-                  {/* Glowing Laser Top Border on Hover / Touch */}
-                  <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-cyan-400 to-transparent opacity-0 group-hover:opacity-100 group-active:opacity-100 transition-opacity duration-300 shadow-[0_0_12px_#00e5ff] z-30" />
-
-                  {/* Diagonal Laser Light Sweep across the entire card */}
-                  <div className="pointer-events-none absolute inset-0 -translate-x-[160%] group-hover:translate-x-[260%] group-active:translate-x-[260%] transition-transform duration-1000 ease-out bg-gradient-to-r from-transparent via-cyan-300/20 to-transparent skew-x-12 z-20" />
-
-                  {/* Image Preview */}
-                  <div
-                    className="relative aspect-video bg-[#010814] overflow-hidden cursor-pointer"
-                    onClick={() => onViewImage(project)}
-                  >
-                    <img
-                      src={getOptimizedCover(project)}
-                      alt={project.title}
-                      className="w-full h-full object-cover group-hover:scale-108 transition-transform duration-500 ease-out"
-                      loading="lazy"
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      onError={(e) => {
-                        const target = e.currentTarget;
-                        if (target.src !== window.location.origin + '/profile.png') {
-                          target.src = '/profile.png';
-                        }
-                      }}
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#020b18] via-black/20 to-transparent opacity-85" />
-
-                    <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300 bg-slate-950/60 backdrop-blur-xs">
-                      <div className="w-11 h-11 rounded-full bg-cyan-400 text-slate-950 flex items-center justify-center shadow-[0_0_25px_rgba(6,182,212,0.8)] group-hover:scale-115 transition-transform">
-                        <Eye className="w-5 h-5 stroke-[2.5]" />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Card Content */}
-                  <div className="p-4 flex-1 flex flex-col justify-between gap-3 relative z-10">
-                    <h4 className="text-sm font-bold text-white group-hover:text-cyan-300 transition-colors truncate">
-                      {project.title}
-                    </h4>
-
-                    {/* Action Buttons */}
-                    <div className="grid grid-cols-2 gap-2 mt-auto">
-                      <button
-                        onClick={() => onViewImage(project)}
-                        className="py-2.5 px-2.5 rounded-xl bg-[#051c35] hover:bg-cyan-500 hover:text-slate-950 border border-cyan-500/30 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all duration-300 cursor-pointer group/rev"
+                      {/* Tall Editorial Media Frame */}
+                      <div
+                        className="relative h-[360px] sm:h-[415px] lg:h-[455px] bg-[#01060d] overflow-hidden cursor-pointer"
+                        onClick={() => onPlayVideo(project)}
                       >
-                        <Eye className="w-3.5 h-3.5 text-cyan-400 group-hover/rev:text-slate-950 transition-colors" />
-                        <span>Review</span>
-                      </button>
-                      {project.liveUrl ? (
-                        <a
-                          href={project.liveUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="py-2.5 px-2.5 rounded-xl bg-gradient-to-r from-blue-600 via-sky-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all duration-300 shadow-sm"
-                        >
-                          <span>Behance</span>
-                          <ArrowUpRight className="w-3.5 h-3.5" />
-                        </a>
-                      ) : (
-                        <button
-                          onClick={() => onViewImage(project)}
-                          className="py-2.5 px-2.5 rounded-xl bg-[#051c35] text-white text-xs font-semibold"
-                        >
-                          Details
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+                        {/* Ambient Blurred Poster Backdrop (eliminates bare gray bars for both 16:9 & 9:16) */}
+                        <img
+                          src={project.coverImage}
+                          alt=""
+                          aria-hidden="true"
+                          className="absolute inset-0 w-full h-full object-cover scale-110 blur-xl opacity-45"
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                        />
+                        <div className="absolute inset-0 bg-[#020912]/30" />
 
-        {/* ========================================================================= */}
-        {/* SLOT 3: META MARKETING DEDICATED SHOWCASE                                */}
-        {/* ========================================================================= */}
-        {(activeCategory === 'all' || activeCategory === 'meta') && (
-          <div id="slot-meta" className="animate-in fade-in duration-300">
-            {/* Slot Header with Carousel Controls */}
-            <div className="flex items-center justify-between pb-3 mb-5 border-b border-sky-500/20">
-              <div className="flex items-center gap-3">
-                <img
-                  src="/profile.png"
-                  alt="Md Kawser Ahmad"
-                  className="w-9 h-9 rounded-full border border-emerald-400/60 object-cover shadow-sm flex-shrink-0"
-                />
-                <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                  <span>{t.filterMeta}</span>
-                </h3>
-              </div>
+                        {/* Crisp Full-Width Foreground Artwork */}
+                        {project.isVertical ? (
+                          <img
+                            src={project.coverImage}
+                            alt={project.title}
+                            className="relative z-10 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              const target = e.currentTarget;
+                              if (target.src !== window.location.origin + '/profile.png') {
+                                target.src = '/profile.png';
+                              }
+                            }}
+                          />
+                        ) : (
+                          <div className="relative z-10 w-full h-full flex items-center justify-center">
+                            <img
+                              src={project.coverImage}
+                              alt={project.title}
+                              className="w-full h-[76%] object-cover object-center shadow-[0_14px_38px_rgba(0,0,0,0.65)] group-hover:scale-[1.04] transition-transform duration-700 ease-out"
+                              loading="lazy"
+                              decoding="async"
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                const target = e.currentTarget;
+                                if (target.src !== window.location.origin + '/profile.png') {
+                                  target.src = '/profile.png';
+                                }
+                              }}
+                            />
+                          </div>
+                        )}
 
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => scrollSlot(metaScrollRef, 'left')}
-                  className="p-1.5 rounded-lg bg-[#06203d] border border-sky-500/30 text-sky-300 hover:text-white transition-colors cursor-pointer"
-                  aria-label="Previous"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => scrollSlot(metaScrollRef, 'right')}
-                  className="p-1.5 rounded-lg bg-[#06203d] border border-sky-500/30 text-sky-300 hover:text-white transition-colors cursor-pointer"
-                  aria-label="Next"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+                        {/* Refined Vignette Scrim */}
+                        <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-[#030e1c] via-transparent to-black/35" />
 
-            {/* Meta Marketing Carousel */}
-            <div
-              ref={metaScrollRef}
-              className="flex overflow-x-auto pb-4 pt-1 gap-4 snap-x snap-mandatory scroll-smooth -mx-4 px-4 sm:mx-0 sm:px-0"
-              style={{ scrollbarWidth: 'thin' }}
-            >
-              {metaProjects.map((project) => (
-                <div
-                  key={project.id}
-                  className="relative w-[82vw] sm:w-[320px] lg:w-[350px] flex-shrink-0 snap-start navy-glass-card rounded-2xl overflow-hidden border border-emerald-500/25 flex flex-col group transition-all duration-300 ease-out hover:-translate-y-2 hover:scale-[1.03] active:scale-[0.98] hover:border-emerald-300 hover:shadow-[0_14px_45px_rgba(16,185,129,0.35)] cursor-pointer"
-                >
-                  {/* Glowing Laser Top Border on Hover / Touch */}
-                  <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-emerald-400 to-transparent opacity-0 group-hover:opacity-100 group-active:opacity-100 transition-opacity duration-300 shadow-[0_0_12px_#10b981] z-30" />
+                        {/* Play Trigger */}
+                        <div className="absolute inset-0 z-20 flex items-center justify-center">
+                          <div className="w-15 h-15 sm:w-16 sm:h-16 rounded-full bg-[#041529]/75 backdrop-blur-md border border-[#e8d5b5]/45 flex items-center justify-center shadow-[0_12px_32px_rgba(0,0,0,0.65)] group-hover:bg-sky-400 group-hover:border-sky-200 group-hover:scale-110 transition-all duration-300">
+                            <Play className="w-6 h-6 fill-white ml-0.5 text-white group-hover:fill-slate-950 group-hover:text-slate-950 transition-colors" />
+                          </div>
+                        </div>
 
-                  {/* Diagonal Laser Light Sweep across the entire card */}
-                  <div className="pointer-events-none absolute inset-0 -translate-x-[160%] group-hover:translate-x-[260%] group-active:translate-x-[260%] transition-transform duration-1000 ease-out bg-gradient-to-r from-transparent via-emerald-300/20 to-transparent skew-x-12 z-20" />
-
-                  {/* Visual Dashboard Card */}
-                  <div
-                    className="relative aspect-video bg-[#010814] overflow-hidden cursor-pointer"
-                    onClick={() => onViewMetaCase(project)}
-                  >
-                    <div className="absolute inset-0 bg-gradient-to-br from-[#061e38] via-[#020c1a] to-[#010610] p-4 flex flex-col justify-between select-none group-hover:bg-[#082442] transition-colors duration-300">
-                      <div className="relative z-10 flex items-center justify-between">
-                        <span className="text-[10px] font-bold text-sky-200 uppercase tracking-wider flex items-center gap-1.5 bg-sky-500/15 border border-sky-400/30 px-2.5 py-1 rounded-full">
-                          <Target className="w-3 h-3 text-sky-400" />
-                          <span>Meta Ads Campaign</span>
-                        </span>
-
-                        {project.metrics?.roas && (
-                          <span className="px-2.5 py-1 rounded-full text-xs font-black bg-gradient-to-r from-emerald-400 via-teal-300 to-emerald-400 text-slate-950 shadow-md group-hover:scale-110 transition-transform">
-                            {project.metrics.roas}
+                        {project.isVertical && (
+                          <span className="absolute top-3.5 right-3.5 z-20 px-3 py-0.5 rounded-full bg-black/55 border border-[#e8d5b5]/35 text-[10px] font-semibold tracking-wider uppercase text-[#f3e6cf] backdrop-blur-md">
+                            Short
                           </span>
                         )}
                       </div>
 
-                      {/* Sparkline Bar Visualization with Glow on Card Hover */}
-                      <div className="h-9 w-full flex items-end gap-1.5 px-2.5 py-1 rounded-xl bg-[#010813]/90 border border-emerald-500/20 group-hover:border-emerald-400/40 transition-colors">
-                        <div className="flex-1 bg-sky-500/20 rounded-t h-[35%] group-hover:bg-sky-400/30 transition-all" />
-                        <div className="flex-1 bg-sky-500/30 rounded-t h-[50%] group-hover:bg-sky-400/40 transition-all" />
-                        <div className="flex-1 bg-sky-500/40 rounded-t h-[65%] group-hover:bg-sky-400/50 transition-all" />
-                        <div className="flex-1 bg-sky-500/55 rounded-t h-[80%] group-hover:bg-sky-400/70 transition-all" />
-                        <div className="flex-1 bg-emerald-500/70 rounded-t h-[92%] group-hover:bg-emerald-400/80 transition-all" />
-                        <div className="flex-1 bg-emerald-400 rounded-t h-full group-hover:shadow-[0_0_12px_#34d399] transition-all" />
-                      </div>
+                      {/* Sleek Footer */}
+                      <div className="px-5 sm:px-6 pt-4 pb-5 sm:pb-6 flex flex-col gap-3.5 relative z-20 bg-gradient-to-b from-[#030e1c] to-[#01060e] border-t border-white/6">
+                        <h4 className="text-base sm:text-lg font-bold text-white tracking-tight truncate group-hover:text-sky-200 transition-colors">
+                          {project.title}
+                        </h4>
 
-                      <div className="flex items-center justify-between text-[11px] text-slate-300">
-                        <span className="flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                          <span>CAPI Loss-less Active</span>
-                        </span>
-                        {project.metrics?.spend && (
-                          <span className="font-bold text-sky-300">{project.metrics.spend}</span>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => onPlayVideo(project)}
+                          className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#08223f] via-[#0c3158] to-[#08223f] hover:from-sky-400 hover:to-cyan-300 hover:text-slate-950 border border-sky-400/35 hover:border-sky-200 text-white text-xs sm:text-sm font-bold tracking-wide flex items-center justify-center gap-2 transition-all duration-300 shadow-inner cursor-pointer group/btn"
+                        >
+                          <Play className="w-4 h-4 fill-current text-sky-300 group-hover/btn:text-slate-950 transition-colors" />
+                          <span>Watch</span>
+                        </button>
                       </div>
                     </div>
-                  </div>
-
-                  {/* Card Content */}
-                  <div className="p-4 flex-1 flex flex-col justify-between gap-3 relative z-10">
-                    <h4 className="text-sm font-bold text-white group-hover:text-emerald-300 transition-colors truncate">
-                      {project.title}
-                    </h4>
-
-                    {/* Case Study Button */}
-                    <button
-                      onClick={() => onViewMetaCase(project)}
-                      className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#051c35] via-[#062947] to-[#051c35] hover:from-emerald-500 hover:to-teal-400 hover:text-slate-950 border border-emerald-500/30 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all duration-300 shadow-sm cursor-pointer group/btn"
-                    >
-                      <BarChart3 className="w-3.5 h-3.5 text-emerald-400 group-hover/btn:text-slate-950 transition-colors" />
-                      <span>View Case Study</span>
-                    </button>
-                  </div>
-                </div>
-              ))}
+                  )}
+                />
+              </div>
             </div>
           </div>
         )}
 
+        {/* ========================================================================= */}
+        {/* SLOT 2: GRAPHIC DESIGN TALL 3D COVERFLOW CAROUSEL                         */}
+        {/* ========================================================================= */}
+        {(activeCategory === 'all' || activeCategory === 'graphics') && (
+          <div className="pt-10 pb-12 -mt-10 mb-8 sm:mb-16 overflow-y-clip">
+            <div
+              ref={graphicsSlotRef}
+              id="slot-graphics"
+              style={slotStyles['slot-graphics']?.shell}
+              className="relative py-10 sm:py-14 px-1 sm:px-4 lg:px-6 rounded-[28px] bg-[#020812] border border-[#e8d5b5]/16 shadow-[0_32px_96px_rgba(0,0,0,0.92)]"
+            >
+              {/* Luxury Champagne Top Hairline Accent */}
+              <div className="pointer-events-none absolute top-0 left-12 right-12 h-px bg-gradient-to-r from-transparent via-[#e8d5b5]/45 to-transparent" />
+
+              <div className="mb-6 text-center">
+                <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+                  {t.filterGraphics}
+                </h3>
+                <div className="mx-auto mt-2.5 h-px w-14 bg-gradient-to-r from-transparent via-cyan-400/70 to-transparent" />
+              </div>
+
+              <div style={slotStyles['slot-graphics']?.stage}>
+                <CoverflowCarousel<ProjectItem>
+                  items={graphicsProjects}
+                  accentColor="cyan"
+                  autoPlayMs={2800}
+                  cardWidthClass={tallCardWidth}
+                  heightClass={tallStageHeight}
+                  ariaLabel={t.filterGraphics}
+                  renderItem={(project, isCenter) => (
+                    <div
+                      className={`relative rounded-2xl overflow-hidden border flex flex-col group transition-all duration-300 ease-out bg-gradient-to-b from-[#07182c] via-[#030e1c] to-[#01060e] ${
+                        isCenter
+                          ? 'border-[#e8d5b5]/50 shadow-[0_28px_65px_rgba(0,0,0,0.85),0_0_38px_rgba(6,182,212,0.28)]'
+                          : 'border-white/10 shadow-2xl'
+                      }`}
+                    >
+                      {/* Top Accent Hairline on Active Card */}
+                      <div
+                        className={`absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-cyan-300 to-transparent transition-opacity duration-300 z-30 ${
+                          isCenter ? 'opacity-100' : 'opacity-0'
+                        }`}
+                      />
+
+                      {/* Tall Editorial Poster Frame */}
+                      <div
+                        className="relative h-[360px] sm:h-[415px] lg:h-[455px] bg-[#01060d] overflow-hidden cursor-pointer"
+                        onClick={() => onViewImage(project)}
+                      >
+                        <img
+                          src={getOptimizedCover(project)}
+                          alt={project.title}
+                          className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 ease-out"
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            const target = e.currentTarget;
+                            if (target.src !== window.location.origin + '/profile.png') {
+                              target.src = '/profile.png';
+                            }
+                          }}
+                        />
+
+                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#030e1c] via-transparent to-black/25" />
+
+                        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300 bg-[#020b18]/55 backdrop-blur-xs">
+                          <div className="w-14 h-14 rounded-full bg-cyan-300 text-slate-950 flex items-center justify-center shadow-[0_0_28px_rgba(34,211,238,0.65)] group-hover:scale-110 transition-transform">
+                            <Eye className="w-6 h-6 stroke-[2.25]" />
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Sleek Footer */}
+                      <div className="px-5 sm:px-6 pt-4 pb-5 sm:pb-6 flex flex-col gap-3.5 relative z-20 bg-gradient-to-b from-[#030e1c] to-[#01060e] border-t border-white/6">
+                        <h4 className="text-base sm:text-lg font-bold text-white tracking-tight truncate group-hover:text-cyan-200 transition-colors">
+                          {project.title}
+                        </h4>
+
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => onViewImage(project)}
+                            className="py-3 px-3 rounded-xl bg-[#07203a] hover:bg-cyan-400 hover:text-slate-950 border border-cyan-400/35 hover:border-cyan-200 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all duration-300 cursor-pointer group/rev"
+                          >
+                            <Eye className="w-4 h-4 text-cyan-300 group-hover/rev:text-slate-950 transition-colors" />
+                            <span>Review</span>
+                          </button>
+                          {project.liveUrl ? (
+                            <a
+                              href={project.liveUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="py-3 px-3 rounded-xl bg-gradient-to-r from-[#0e4e7a] to-[#0891b2] hover:from-cyan-400 hover:to-sky-300 hover:text-slate-950 border border-cyan-300/30 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all duration-300 shadow-sm"
+                            >
+                              <span>Behance</span>
+                              <ArrowUpRight className="w-4 h-4" />
+                            </a>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onViewImage(project)}
+                              className="py-3 px-3 rounded-xl bg-[#07203a] border border-white/10 text-white text-xs sm:text-sm font-semibold cursor-pointer"
+                            >
+                              Details
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* SLOT 3: META MARKETING TALL 3D COVERFLOW CAROUSEL                         */}
+        {/* ========================================================================= */}
+        {(activeCategory === 'all' || activeCategory === 'meta') && (
+          <div className="pt-10 pb-12 -mt-10 -mb-12 overflow-y-clip">
+            <div
+              ref={metaSlotRef}
+              id="slot-meta"
+              style={slotStyles['slot-meta']?.shell}
+              className="relative py-10 sm:py-14 px-1 sm:px-4 lg:px-6 rounded-[28px] bg-[#020812] border border-[#e8d5b5]/16 shadow-[0_32px_96px_rgba(0,0,0,0.92)]"
+            >
+              {/* Luxury Champagne Top Hairline Accent */}
+              <div className="pointer-events-none absolute top-0 left-12 right-12 h-px bg-gradient-to-r from-transparent via-[#e8d5b5]/45 to-transparent" />
+
+              <div className="mb-6 text-center">
+                <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+                  {t.filterMeta}
+                </h3>
+                <div className="mx-auto mt-2.5 h-px w-14 bg-gradient-to-r from-transparent via-emerald-400/70 to-transparent" />
+              </div>
+
+              <div style={slotStyles['slot-meta']?.stage}>
+                <CoverflowCarousel<ProjectItem>
+                  items={metaProjects}
+                  accentColor="emerald"
+                  autoPlayMs={2800}
+                  cardWidthClass={tallCardWidth}
+                  heightClass={tallStageHeight}
+                  ariaLabel={t.filterMeta}
+                  renderItem={(project, isCenter) => (
+                    <div
+                      className={`relative rounded-2xl overflow-hidden border flex flex-col group transition-all duration-300 ease-out bg-gradient-to-b from-[#06202a] via-[#03101a] to-[#01060c] ${
+                        isCenter
+                          ? 'border-[#e8d5b5]/50 shadow-[0_28px_65px_rgba(0,0,0,0.85),0_0_38px_rgba(16,185,129,0.26)]'
+                          : 'border-white/10 shadow-2xl'
+                      }`}
+                    >
+                      {/* Top Accent Hairline on Active Card */}
+                      <div
+                        className={`absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-emerald-300 to-transparent transition-opacity duration-300 z-30 ${
+                          isCenter ? 'opacity-100' : 'opacity-0'
+                        }`}
+                      />
+
+                      {/* Tall Executive Analytics Stage */}
+                      <div
+                        className="relative h-[360px] sm:h-[415px] lg:h-[455px] bg-gradient-to-br from-[#062133] via-[#03111c] to-[#01070d] p-6 sm:p-7 flex flex-col justify-between overflow-hidden cursor-pointer"
+                        onClick={() => onViewMetaCase(project)}
+                      >
+                        {/* Subtle ambient corner glow */}
+                        <div className="pointer-events-none absolute -top-10 -right-10 w-44 h-44 rounded-full bg-emerald-500/15 blur-2xl" />
+
+                        {/* Top label row */}
+                        <div className="relative z-10 flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-emerald-200/90 uppercase tracking-[0.14em] flex items-center gap-1.5">
+                            <Target className="w-4 h-4 text-emerald-400" />
+                            <span>Meta Ads</span>
+                          </span>
+                          <span className="text-[11px] font-semibold text-slate-300/80 uppercase tracking-wider flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                            <span>CAPI</span>
+                          </span>
+                        </div>
+
+                        {/* Hero ROAS Metric */}
+                        <div className="relative z-10 my-auto pt-2 pb-1">
+                          <p className="text-[11px] uppercase tracking-[0.18em] text-slate-400 font-medium mb-1.5">
+                            Campaign Return
+                          </p>
+                          <div className="text-5xl sm:text-[56px] font-extrabold leading-none tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-emerald-200 via-teal-200 to-sky-200 tabular-nums">
+                            {project.metrics?.roas || 'PRO'}
+                          </div>
+                        </div>
+
+                        {/* Elevated Growth Bar Chart */}
+                        <div className="relative z-10 h-32 sm:h-36 w-full flex items-end gap-2.5 px-3.5 py-3 rounded-xl bg-[#010811]/85 border border-white/8">
+                          <div className="pointer-events-none absolute inset-x-3.5 top-1/3 h-px bg-white/5" />
+                          <div className="pointer-events-none absolute inset-x-3.5 top-2/3 h-px bg-white/5" />
+                          {META_BAR_HEIGHTS.map((height, idx) => (
+                            <div
+                              key={height}
+                              className={`flex-1 rounded-t-sm transition-all duration-500 ${
+                                idx === META_BAR_HEIGHTS.length - 1
+                                  ? 'bg-gradient-to-t from-emerald-500 to-teal-300 shadow-[0_0_16px_rgba(52,211,153,0.45)]'
+                                  : idx >= 3
+                                  ? 'bg-gradient-to-t from-emerald-600/50 to-emerald-400/80'
+                                  : 'bg-gradient-to-t from-sky-700/35 to-sky-400/55'
+                              }`}
+                              style={{ height: `${height}%` }}
+                            />
+                          ))}
+                        </div>
+
+                        {/* Bottom Spend / Results Line */}
+                        <div className="relative z-10 flex items-center justify-between pt-3.5 text-xs text-slate-300/90 border-t border-white/8 mt-3.5">
+                          <span className="truncate pr-2 text-slate-400 font-medium">
+                            {project.metrics?.results ? project.metrics.results : 'Loss-less Tracking'}
+                          </span>
+                          {project.metrics?.spend ? (
+                            <span className="font-bold text-emerald-300 tabular-nums">
+                              {project.metrics.spend}
+                            </span>
+                          ) : (
+                            <TrendingUp className="w-4 h-4 text-emerald-400" />
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Sleek Footer */}
+                      <div className="px-5 sm:px-6 pt-4 pb-5 sm:pb-6 flex flex-col gap-3.5 relative z-20 bg-gradient-to-b from-[#03101a] to-[#01060c] border-t border-white/6">
+                        <h4 className="text-base sm:text-lg font-bold text-white tracking-tight truncate group-hover:text-emerald-200 transition-colors">
+                          {project.title}
+                        </h4>
+
+                        <button
+                          type="button"
+                          onClick={() => onViewMetaCase(project)}
+                          className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#07262d] via-[#0a363c] to-[#07262d] hover:from-emerald-400 hover:to-teal-300 hover:text-slate-950 border border-emerald-400/35 hover:border-emerald-200 text-white text-xs sm:text-sm font-bold tracking-wide flex items-center justify-center gap-2 transition-all duration-300 shadow-inner cursor-pointer group/btn"
+                        >
+                          <BarChart3 className="w-4 h-4 text-emerald-300 group-hover/btn:text-slate-950 transition-colors" />
+                          <span>View Case Study</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                />
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );
